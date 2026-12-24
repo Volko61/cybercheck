@@ -3,6 +3,7 @@ import { createInterface, type Interface } from "node:readline/promises";
 import path from "node:path";
 import type { AiConfig, ScanResult, Severity, TargetType } from "./types.ts";
 import { DEFAULT_BASE_URL, DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_TIMEOUT_MS, runAiAnalysis } from "./ai.ts";
+import { applyAiInvestigation } from "./ai-findings.ts";
 import { TOOL_NAME, TOOL_VERSION, sanitizeText } from "./util.ts";
 import { scanComputer } from "./scan/computer.ts";
 import { normalizeWebsiteTarget, scanWebsite } from "./scan/website.ts";
@@ -62,8 +63,8 @@ TYPES D'AUDIT
                              en mode non interactif, ce drapeau est obligatoire)
   --scan-timeout <sec>       Délai des requêtes réseau du scan (défaut : 12)
 
-ANALYSE IA (cheapllm.shop)
-  --no-ai                    Désactiver l'analyse IA
+ANALYSE IA ACTIVE (cheapllm.shop)
+  --no-ai                    Désactiver l'analyse IA et toute sonde guidée par l'IA
   --base-url <url>           URL de base API OpenAI-compatible
                              (défaut : ${DEFAULT_BASE_URL})
   --model <nom>              Modèle (défaut : ${DEFAULT_MODEL})
@@ -71,6 +72,11 @@ ANALYSE IA (cheapllm.shop)
   --ai-timeout <sec>         Délai de l'appel IA (défaut : 120)
   La clé API est lue dans la variable d'environnement CHEAPLLM_API_KEY.
   Variables optionnelles : CHEAPLLM_BASE_URL, CHEAPLLM_MODEL.
+  Quand l'IA est activée, elle recherche activement des faiblesses via des
+  sondes non destructives bornées (GET/HEAD/OPTIONS même origine, chemins
+  sensibles courants, scripts, en-têtes/CORS/cookies ; ports courants
+  uniquement avec --deep ; lecture seule locale sinon) puis propose des
+  constats que l'outil valide avant de recalculer score et couverture.
 
 RAPPORTS ET SORTIE
   -f, --format <format>      markdown (md), html ou json
@@ -94,9 +100,12 @@ EXEMPLES
   cybercheck --local --fail-on high --format markdown --output audit.md
 
 SÉCURITÉ
-  L'outil n'exploite aucune vulnérabilité. Aucun secret, nom d'utilisateur ou nom de
-  machine n'est envoyé à l'IA : seuls des constats structurés et nettoyés le sont.
-  Le score reste déterministe ; l'IA ajoute une synthèse et des pistes manuelles.
+  L'outil n'exploite aucune vulnérabilité et n'écrit rien sur la cible. Les sondes IA
+  restent dans le périmètre autorisé (même origine, lecture seule locale), avec
+  quotas, délais et réponses expurgées. Aucun secret, nom d'utilisateur ou nom de
+  machine n'est envoyé à l'IA. Le score reste déterministe : l'outil valide les
+  constats IA (preuve issue d'une sonde enregistrée, déduplication) puis recalcule
+  score et couverture.
 `;
 
 function parseFailOn(value: string): Severity | null {
@@ -514,7 +523,7 @@ async function main(): Promise<number> {
       result.aiSkipped = true;
       if (missingKeyReason) result.aiError = missingKeyReason;
     } else if (apiKey) {
-      progress("Envoi des constats structurés à l'IA pour synthèse…");
+      progress("Recherche active IA non destructive et synthèse…");
       const aiRun = await runAiAnalysis(
         result,
         {
@@ -523,13 +532,17 @@ async function main(): Promise<number> {
           model: opts.model,
           effort: opts.effort,
           timeoutMs: opts.aiTimeoutMs,
+          deep: opts.deep,
         },
         progress,
       );
       for (const w of aiRun.warnings) warn(w);
       if (aiRun.ai) {
-        result.ai = aiRun.ai;
+        result = applyAiInvestigation(result, aiRun.findings ?? [], aiRun.probes ?? [], aiRun.ai);
       } else {
+        if ((aiRun.probes?.length ?? 0) > 0) {
+          result = applyAiInvestigation(result, [], aiRun.probes ?? []);
+        }
         result.aiError = aiRun.error ?? "Analyse IA indisponible.";
         warn(`Analyse IA indisponible : ${result.aiError}`);
       }

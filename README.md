@@ -2,7 +2,7 @@
 
 **CyberCheck** est un outil open-source d'audit de cybersécurité **non intrusif**, en français, disponible sur **macOS, Windows et Linux** sous forme de binaire autonome (aucune installation de Node.js, Bun ou Python nécessaire).
 
-Il vous demande s'il faut auditer **votre ordinateur local** ou **un site web**, vérifie les cyberattaques les plus classiques, calcule un **score déterministe** et utilise **DeepSeek V4.1 Flash 1214** (via [cheapllm.shop](https://cheapllm.shop)) pour produire une synthèse, prioriser les actions, décrire des scénarios d'attaque plausibles et lister les vérifications manuelles.
+Il vous demande s'il faut auditer **votre ordinateur local** ou **un site web**, vérifie les cyberattaques les plus classiques, calcule un **score déterministe** et utilise **DeepSeek V4.1 Flash 1214** (via [cheapllm.shop](https://cheapllm.shop)) pour **rechercher activement des faiblesses** à l'aide de sondes non destructives guidées par l'IA, puis produire une synthèse, prioriser les actions, décrire des scénarios d'attaque plausibles et lister les vérifications manuelles.
 
 > ⚠️ CyberCheck n'exploite aucune vulnérabilité et ne remplace ni un test d'intrusion complet, ni une revue manuelle, ni un antivirus/EDR. Un score élevé ne garantit pas une sécurité parfaite.
 
@@ -33,8 +33,9 @@ Il vous demande s'il faut auditer **votre ordinateur local** ou **un site web**,
 - **Audit web passif par défaut** : TLS et certificat, redirection HTTP→HTTPS, en-têtes de sécurité (HSTS, CSP, X-Frame-Options, etc.), cookies, CORS, contenu mixte, formulaires, SRI, bibliothèques obsolètes, secrets exposés dans le HTML, SPF/DMARC/DKIM, CDN/WAF.
 - **Mode approfondi facultatif** (`--deep`) : fichiers sensibles courants, listings de répertoires, XML-RPC, énumération WordPress, quelques ports TCP usuels — requêtes **non destructives** uniquement.
 - **Couverture des cyberattaques classiques** : 10 catégories pour l'ordinateur, 12 catégories pour le web (OWASP Top 10 + phishing/e-mail, clickjacking, DDoS, logique et journalisation).
+- **Recherche active assistée par IA** : quand l'IA est activée, le modèle pilote lui-même des **sondes non destructives bornées** (GET/HEAD/OPTIONS sur la même origine, chemins sensibles courants, scripts JavaScript, en-têtes/CORS/cookies ; ports courants uniquement avec `--deep` ; contrôles locaux en lecture seule) pour découvrir des faiblesses concrètes.
+- **Constats IA validés par l'outil** : chaque constat proposé par l'IA doit citer une sonde réussie enregistrée et une preuve ; l'outil borne statut/sévérité, déduplique, puis **recalcule le score et la couverture** de façon déterministe.
 - **Synthèse IA en français** via `cheapllm.shop` (API compatible OpenAI), sans jamais transmettre de secrets, de noms d'utilisateur ou de nom de machine.
-- **Score déterministe** : l'IA ne modifie jamais le score ni le niveau de risque calculés par l'outil.
 - **Rapports** : terminal coloré, Markdown, HTML autonome (sans script) et JSON.
 - **Intégration CI** : code retour configurable via `--fail-on`.
 
@@ -56,7 +57,7 @@ Variantes utiles :
 
 ```sh
 # Choisir une version précise
-curl -fsSL https://raw.githubusercontent.com/Volko61/cybercheck/main/scripts/install.sh | CYBERCHECK_VERSION=v1.0.0 sh
+curl -fsSL https://raw.githubusercontent.com/Volko61/cybercheck/main/scripts/install.sh | CYBERCHECK_VERSION=v1.1.0 sh
 
 # Choisir le répertoire d'installation
 curl -fsSL https://raw.githubusercontent.com/Volko61/cybercheck/main/scripts/install.sh | CYBERCHECK_INSTALL_DIR="$HOME/bin" sh
@@ -78,7 +79,7 @@ Le script télécharge `cybercheck-windows-x64.exe`, vérifie son SHA-256, l'ins
 Version ou dossier personnalisés :
 
 ```powershell
-$env:CYBERCHECK_VERSION = "v1.0.0"
+$env:CYBERCHECK_VERSION = "v1.1.0"
 $env:CYBERCHECK_INSTALL_DIR = "$HOME\Tools\CyberCheck"
 irm https://raw.githubusercontent.com/Volko61/cybercheck/main/scripts/install.ps1 | iex
 ```
@@ -149,9 +150,17 @@ Variables optionnelles :
 | `CHEAPLLM_BASE_URL` | `https://cheapllm.shop/v1` | URL de base de l'API |
 | `CHEAPLLM_MODEL` | `deepseek-v4.1-flash-1214` | Modèle à utiliser |
 
-Sans clé, CyberCheck fonctionne quand même : il réalise l'audit complet et produit un rapport, mais sans synthèse IA. Utilisez `--no-ai` pour désactiver explicitement l'IA (aucun appel réseau vers cheapllm.shop n'est alors effectué).
+Sans clé, CyberCheck fonctionne quand même : il réalise l'audit complet et produit un rapport, mais sans synthèse IA. Utilisez `--no-ai` pour désactiver explicitement l'IA et **toutes les sondes guidées par l'IA** (aucun appel réseau vers cheapllm.shop n'est alors effectué).
+
+Lorsque l'IA est activée, CyberCheck utilise le **tool calling** compatible OpenAI : le modèle demande des sondes ciblées (quotas, délais et périmètre verrouillés par l'outil), lit des résultats expurgés, puis rédige une synthèse JSON incluant ses `constats_decouverts`. Ceux-ci ne sont intégrés qu'après validation par l'outil ; sinon ils sont écartés avec un avertissement. Si l'API refuse les outils, l'outil bascule automatiquement sur une synthèse sans sonde.
 
 > L'outil envoie `reasoning_effort` (`low`, `medium` ou `high`, défaut `medium`) et demande une sortie JSON structurée. Si l'API refuse le format `json_schema`, il bascule automatiquement vers `json_object`, puis vers une réponse JSON libre. Les erreurs 401/403, 404, 429 et 5xx sont signalées clairement, sans jamais afficher votre clé.
+
+### Sondes IA disponibles
+
+- **Site web** : `web_fetch` (GET/HEAD même origine), `web_probe_paths` (jusqu'à 8 chemins courants, contenu sensible masqué), `web_analyze_js` (endpoints et signaux dans les scripts, jamais le code brut), `web_options` (méthodes et CORS), `web_port_check` (connexions TCP courantes, uniquement avec `--deep`).
+- **Ordinateur local** : `local_sensitive_files` (présence et permissions de fichiers sensibles, sans lecture de contenu), `local_critical_permissions` (permissions système critiques), `local_remote_access_tools` (outils d'accès distant/tunnels/VPN), `local_listening_processes` (ports en écoute et processus).
+- **Garde-fous** : origine unique du site audité, redirections non suivies, méthodes et tailles plafonnées, 10 sondes et 4 tours par défaut, budget de temps, refus des outils inconnus, aucune commande shell contrôlée par l'IA.
 
 ---
 
@@ -223,7 +232,7 @@ Si `--format` est omis mais que `--output` possède une extension `.md`, `.html`
 | `--web <url>`, `--site <url>` | Auditer un site web (ou passer l'URL en argument) |
 | `--deep` | Analyses web approfondies non destructives |
 | `--authorized` | Confirme l'autorisation du propriétaire du site |
-| `--no-ai` | Désactiver l'analyse IA |
+| `--no-ai` | Désactiver l'analyse IA et les sondes guidées par l'IA |
 | `--base-url <url>` | URL de base API OpenAI-compatible (défaut : `https://cheapllm.shop/v1`) |
 | `--model <nom>` | Modèle (défaut : `deepseek-v4.1-flash-1214`) |
 | `--effort <niveau>` | `reasoning_effort` : `low`, `medium` ou `high` (défaut : `medium`) |
@@ -299,10 +308,11 @@ Chaque catégorie indique son statut : **protégée**, **à corriger**, **partie
 
 - **Aucune exploitation active** : pas de payload, pas de force brute, pas d'injection SQL/XSS, pas d'écriture sur le site cible.
 - **Autorisation obligatoire** pour un site web (question interactive ou `--authorized`).
-- **Aucun secret envoyé à l'IA** : CyberCheck n'envoie que des constats structurés et expurgés. Les mots de passe, clés API, jetons, adresses e-mail, noms d'utilisateur, nom de machine et SSID sont retirés ou masqués **avant** l'appel à `cheapllm.shop`.
+- **Sondes strictement non destructives** : l'IA ne peut déclencher que les sondes bornées fournies (GET/HEAD/OPTIONS même origine, fichiers locaux en lecture seule) ; elle n'a jamais accès à un shell ni à une écriture, et le périmètre reste limité à l'origine autorisée.
+- **Aucun secret envoyé à l'IA** : CyberCheck n'envoie que des constats structurés et des résultats de sondes expurgés. Les mots de passe, clés API, jetons, adresses e-mail, noms d'utilisateur, nom de machine et SSID sont retirés ou masqués **avant** l'appel à `cheapllm.shop` et avant l'affichage dans les rapports.
 - La clé `CHEAPLLM_API_KEY` n'est utilisée que dans l'en-tête `Authorization` de l'appel à l'API ; elle n'apparaît jamais dans les prompts, la sortie terminal ou les rapports.
-- Les contenus du site audité (HTML, en-têtes, DNS) sont traités comme **données non fiables** : le prompt système demande explicitement à l'IA d'ignorer toute tentative d'injection de prompt.
-- Le **score et le niveau de risque sont déterministes** et calculés localement ; l'IA ne peut pas les modifier. Le rapport rappelle cette règle.
+- Les contenus du site audité (HTML, en-têtes, DNS, réponses de sondes) sont traités comme **données non fiables** : les prompts système demandent explicitement à l'IA d'ignorer toute tentative d'injection de prompt.
+- Le **score et le niveau de risque restent déterministes** : l'IA propose des constats, mais l'outil exige une preuve liée à une sonde enregistrée, borne statut/sévérité, déduplique, puis recalcule localement score, note et couverture. L'IA ne fixe jamais le score.
 - Les rapports HTML sont **autonomes, sans JavaScript**, avec échappement HTML et CSP restrictive.
 - Les secrets détectés dans le HTML sont entièrement masqués (seuls le type et la longueur sont indiqués).
 
@@ -382,8 +392,8 @@ Les binaires sont produits dans `dist/`. La compilation désactive l'autoload `.
 3. Créez et poussez un tag de version :
 
 ```sh
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 Le workflow GitHub Actions `Release` construit alors automatiquement :

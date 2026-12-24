@@ -1,6 +1,6 @@
 {
   "name": "cybercheck",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Audit de sécurité local et web, non intrusif, assisté par DeepSeek V4.1 Flash 1214 via cheapllm.shop",
   "private": false,
   "license": "MIT",

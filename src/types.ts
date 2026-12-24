@@ -15,6 +15,12 @@ export interface Finding {
   detail: string;
   recommendation: string;
   evidence?: string;
+  /** Present only when the finding was proposed by the active AI investigation. */
+  origin?: "scan" | "ai";
+  /** Confidence of an AI-discovered finding, after validation by the tool. */
+  confidence?: "high" | "medium";
+  /** Probe id (e.g. S1) or source reference that supports an AI finding. */
+  source?: string;
 }
 
 export interface AttackCatalogEntry {
@@ -46,6 +52,13 @@ export interface AiScenario {
   impact: string;
 }
 
+export interface AiInvestigationSummary {
+  mode: "tools" | "plan" | "aucun";
+  sondes_executees: number;
+  outils: string[];
+  nouveaux_constats: number;
+}
+
 export interface AiAnalysis {
   resume: string;
   niveau_risque: string;
@@ -56,6 +69,7 @@ export interface AiAnalysis {
   limites: string[];
   model: string;
   provider: string;
+  enquete?: AiInvestigationSummary;
 }
 
 export interface ScanResult {
@@ -84,4 +98,12 @@ export interface AiConfig {
   model: string;
   effort: "low" | "medium" | "high";
   timeoutMs: number;
+  /** Deep web scan was requested (enables the TCP port probe tool). */
+  deep?: boolean;
+  /** Maximum number of non-destructive probes the AI may execute. */
+  maxProbes?: number;
+  /** Maximum number of research turns. */
+  maxRounds?: number;
+  /** Timeout for a single AI-driven probe. */
+  probeTimeoutMs?: number;
 }

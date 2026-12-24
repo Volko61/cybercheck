@@ -50,6 +50,12 @@ export function findingStatusMarker(status: Finding["status"]): string {
   }
 }
 
+function aiProbesFromFacts(result: ScanResult): Record<string, unknown>[] {
+  const info = result.facts.aiInvestigation as { sondes?: unknown } | undefined;
+  if (!info || !Array.isArray(info.sondes)) return [];
+  return info.sondes.filter((p): p is Record<string, unknown> => Boolean(p) && typeof p === "object");
+}
+
 function markdownLines(text: string): string {
   return escapeMarkdownText(text || "")
     .split(/\r?\n/)
@@ -65,6 +71,11 @@ function renderMarkdownFinding(f: Finding): string {
   lines.push(`- **Sévérité** : ${SEVERITY_LABEL[f.severity]}`);
   lines.push(`- **Identifiant** : \`${f.id}\``);
   if (f.category.length > 0) lines.push(`- **Catégories** : ${f.category.map((c) => `\`${c}\``).join(", ")}`);
+  if (f.origin === "ai") {
+    lines.push(
+      `- **Origine** : constat découvert par l'IA${f.source ? ` (sonde \`${f.source}\`)` : ""}${f.confidence ? ` · confiance ${f.confidence === "high" ? "élevée" : "moyenne"}` : ""}`,
+    );
+  }
   lines.push("");
   lines.push(markdownLines(f.detail));
   lines.push("");
@@ -83,7 +94,7 @@ function renderMarkdownFinding(f: Finding): string {
   return lines.join("\n");
 }
 
-function renderAiMarkdown(ai: AiAnalysis): string {
+function renderAiMarkdown(ai: AiAnalysis, probes: Record<string, unknown>[]): string {
   const lines: string[] = [];
   lines.push("## Synthèse de l'analyse IA");
   lines.push("");
@@ -94,6 +105,28 @@ function renderAiMarkdown(ai: AiAnalysis): string {
     lines.push("");
     lines.push(markdownLines(ai.resume));
     lines.push("");
+  }
+  if (ai.enquete) {
+    lines.push("### Enquête active");
+    lines.push("");
+    lines.push(`- **Mode** : ${ai.enquete.mode === "tools" ? "sondes guidées par l'IA" : "synthèse sans sonde (outils indisponibles)"}`);
+    lines.push(`- **Sondes exécutées** : ${ai.enquete.sondes_executees}`);
+    lines.push(`- **Nouveaux constats validés** : ${ai.enquete.nouveaux_constats}`);
+    if (ai.enquete.outils.length > 0) {
+      lines.push(`- **Outils utilisés** : ${ai.enquete.outils.map((o) => `\`${sanitizeText(o, 60)}\``).join(", ")}`);
+    }
+    lines.push("");
+    if (probes.length > 0) {
+      lines.push("| Sonde | Outil | Cible | Résultat |");
+      lines.push("| --- | --- | --- | --- |");
+      for (const p of probes.slice(0, 40)) {
+        const ok = p.ok === true ? "OK" : "Échec";
+        lines.push(
+          `| ${escapeMarkdownCell(p.id ?? "—")} | ${escapeMarkdownCell(p.outil ?? "—")} | ${escapeMarkdownCell(p.cible ?? "—")} | ${ok} — ${escapeMarkdownCell(p.resume ?? "")} |`,
+        );
+      }
+      lines.push("");
+    }
   }
   if (ai.analyse_par_attaque.length > 0) {
     lines.push("### Analyse par type d'attaque");
@@ -170,7 +203,7 @@ export function renderMarkdown(result: ScanResult): string {
   lines.push("");
 
   if (result.ai) {
-    lines.push(renderAiMarkdown(result.ai));
+    lines.push(renderAiMarkdown(result.ai, aiProbesFromFacts(result)));
   } else if (result.aiSkipped) {
     lines.push("## Analyse IA");
     lines.push("");
@@ -257,7 +290,7 @@ function htmlList(items: string[], className = ""): string {
   return `<ul${className ? ` class="${className}"` : ""}>${items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>`;
 }
 
-function renderAiHtml(ai: AiAnalysis): string {
+function renderAiHtml(ai: AiAnalysis, probes: Record<string, unknown>[]): string {
   const parts: string[] = [];
   parts.push('<section class="card ai">');
   parts.push('<h2>Synthèse de l’analyse IA</h2>');
@@ -267,6 +300,29 @@ function renderAiHtml(ai: AiAnalysis): string {
   if (ai.resume) {
     parts.push('<h3>Résumé</h3>');
     parts.push(`<p class="preline">${escapeHtml(ai.resume)}</p>`);
+  }
+  if (ai.enquete) {
+    parts.push('<h3>Enquête active</h3>');
+    parts.push('<ul>');
+    parts.push(
+      `<li><strong>Mode :</strong> ${ai.enquete.mode === "tools" ? "sondes guidées par l’IA" : "synthèse sans sonde (outils indisponibles)"}</li>`,
+    );
+    parts.push(`<li><strong>Sondes exécutées :</strong> ${ai.enquete.sondes_executees}</li>`);
+    parts.push(`<li><strong>Nouveaux constats validés :</strong> ${ai.enquete.nouveaux_constats}</li>`);
+    if (ai.enquete.outils.length > 0) {
+      parts.push(`<li><strong>Outils utilisés :</strong> ${ai.enquete.outils.map((o) => `<code>${escapeHtml(sanitizeText(o, 60))}</code>`).join(", ")}</li>`);
+    }
+    parts.push("</ul>");
+    if (probes.length > 0) {
+      parts.push("<table><thead><tr><th>Sonde</th><th>Outil</th><th>Cible</th><th>Résultat</th></tr></thead><tbody>");
+      for (const p of probes.slice(0, 40)) {
+        const ok = p.ok === true ? "OK" : "Échec";
+        parts.push(
+          `<tr><td><code>${escapeHtml(p.id ?? "—")}</code></td><td><code>${escapeHtml(p.outil ?? "—")}</code></td><td>${escapeHtml(p.cible ?? "—")}</td><td>${ok} — ${escapeHtml(p.resume ?? "")}</td></tr>`,
+        );
+      }
+      parts.push("</tbody></table>");
+    }
   }
   if (ai.analyse_par_attaque.length > 0) {
     parts.push('<h3>Analyse par type d’attaque</h3>');
@@ -311,7 +367,11 @@ function renderFindingHtml(f: Finding): string {
   parts.push(
     `<h3><span class="badge ${f.status}">${escapeHtml(STATUS_LABEL[f.status])}</span> <span class="badge sev-${f.severity}">${escapeHtml(SEVERITY_LABEL[f.severity])}</span> ${escapeHtml(f.title)}</h3>`,
   );
-  parts.push(`<p class="meta">Identifiant : <code>${escapeHtml(f.id)}</code>${f.category.length ? ` · Catégories : ${f.category.map((c) => `<code>${escapeHtml(c)}</code>`).join(", ")}` : ""}</p>`);
+  const originMeta =
+    f.origin === "ai"
+      ? ` · Découvert par l’IA${f.source ? ` (sonde <code>${escapeHtml(f.source)}</code>)` : ""}${f.confidence ? ` · confiance ${f.confidence === "high" ? "élevée" : "moyenne"}` : ""}`
+      : "";
+  parts.push(`<p class="meta">Identifiant : <code>${escapeHtml(f.id)}</code>${f.category.length ? ` · Catégories : ${f.category.map((c) => `<code>${escapeHtml(c)}</code>`).join(", ")}` : ""}${originMeta}</p>`);
   parts.push(`<p class="preline">${escapeHtml(f.detail)}</p>`);
   if (f.recommendation) parts.push(`<p><strong>Recommandation :</strong> <span class="preline">${escapeHtml(f.recommendation)}</span></p>`);
   if (f.evidence) parts.push(`<details><summary>Preuve / observation</summary><pre>${escapeHtml(f.evidence)}</pre></details>`);
@@ -330,7 +390,7 @@ export function renderHtml(result: ScanResult): string {
 
   let aiBlock = "";
   if (result.ai) {
-    aiBlock = renderAiHtml(result.ai);
+    aiBlock = renderAiHtml(result.ai, aiProbesFromFacts(result));
   } else if (result.aiSkipped) {
     aiBlock = `<section class="card"><h2>Analyse IA</h2><p class="muted">${
       result.aiError

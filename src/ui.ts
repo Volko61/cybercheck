@@ -147,6 +147,11 @@ function renderFindingTerminal(f: Finding, opts: UiOptions): string {
   const status = paint(`${statusIcon(f.status)} [${STATUS_LABEL[f.status]}]`, [statusColor(f.status), ANSI.bold], color);
   const sev = paint(`[${SEVERITY_LABEL[f.severity]}]`, [severityColor(f.severity), ANSI.bold], color);
   lines.push(`${status} ${sev} ${paint(sanitizeText(f.title, 160), [ANSI.bold], color)}`);
+  if (f.origin === "ai") {
+    lines.push(
+      `    ${paint(`Découvert par l'IA${f.source ? ` (sonde ${f.source})` : ""}${f.confidence ? ` · confiance ${f.confidence === "high" ? "élevée" : "moyenne"}` : ""}`, [ANSI.magenta], color)}`,
+    );
+  }
   const detail = truncate(sanitizeText(f.detail, 900), 900);
   lines.push(wrapText(detail, width, "    "));
   if (f.recommendation) {
@@ -199,6 +204,16 @@ export function renderTerminal(result: ScanResult, opts: UiOptions = {}): string
     lines.push(
       paint(`── Synthèse IA (${ai.provider} · ${ai.model}) ${"─".repeat(Math.max(4, width - 32 - ai.provider.length - ai.model.length))}`, [ANSI.bold, ANSI.cyan], color),
     );
+    if (ai.enquete) {
+      const count = ai.enquete.nouveaux_constats;
+      lines.push(
+        paint(
+          `  Enquête active : ${ai.enquete.mode === "tools" ? "sondes guidées par l'IA" : "outils indisponibles"} · ${ai.enquete.sondes_executees} sonde(s) · ${count} nouveau(x) constat(s) validé(s)`,
+          [ANSI.dim],
+          color,
+        ),
+      );
+    }
     if (ai.resume) {
       lines.push(wrapText(ai.resume, width, "  "));
     }
