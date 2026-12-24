@@ -5,6 +5,7 @@ import type { AiConfig, ScanResult, Severity, TargetType } from "./types.ts";
 import { DEFAULT_BASE_URL, DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_TIMEOUT_MS, runAiAnalysis } from "./ai.ts";
 import { applyAiInvestigation } from "./ai-findings.ts";
 import { TOOL_NAME, TOOL_VERSION, sanitizeText } from "./util.ts";
+import { authorizeCyberCheck, openInBrowser, resolveApiKey, saveApiKey } from "./auth.ts";
 import { scanComputer } from "./scan/computer.ts";
 import { normalizeWebsiteTarget, scanWebsite } from "./scan/website.ts";
 import { meetsFailThreshold } from "./scoring.ts";
@@ -70,7 +71,9 @@ ANALYSE IA ACTIVE (cheapllm.shop)
   --model <nom>              Modèle (défaut : ${DEFAULT_MODEL})
   --effort <niveau>          reasoning_effort : low | medium | high (défaut : medium)
   --ai-timeout <sec>         Délai de l'appel IA (défaut : 120)
-  La clé API est lue dans la variable d'environnement CHEAPLLM_API_KEY.
+  La clé API est lue dans CHEAPLLM_API_KEY, ou demandée dans le navigateur
+  (page d'autorisation cheapllm.shop à un bouton) puis enregistrée dans
+  ~/.config/cheapllm/env pour les prochaines fois.
   Variables optionnelles : CHEAPLLM_BASE_URL, CHEAPLLM_MODEL.
   Quand l'IA est activée, elle recherche activement des faiblesses via des
   sondes non destructives bornées (GET/HEAD/OPTIONS même origine, chemins
@@ -479,23 +482,37 @@ async function main(): Promise<number> {
       }
     }
 
-    // AI key handling
-    const apiKey = (process.env.CHEAPLLM_API_KEY ?? "").trim();
+    // AI key handling: environment or remembered key, else the browser authorization flow
+    let apiKey = resolveApiKey();
     let noAi = opts.noAi;
     let missingKeyReason: string | null = null;
     if (!noAi && !apiKey) {
-      if (session) {
-        const answer = await session.ask(
-          "Aucune clé CHEAPLLM_API_KEY détectée. Continuer sans analyse IA ? [O/n] ",
-        );
-        if (answer && isNo(answer)) {
+      if (process.stdin.isTTY) {
+        console.log("");
+        console.log("  Aucune clé CHEAPLLM_API_KEY détectée.");
+        console.log("  Ouverture de la page d'autorisation cheapllm.shop (un seul bouton)…");
+        try {
+          apiKey = await authorizeCyberCheck({
+            baseUrl: opts.baseUrl,
+            openBrowser: (url) => {
+              console.log(`  Si le navigateur ne s'ouvre pas, ouvrez cette adresse :\n  ${url}`);
+              openInBrowser(url);
+            },
+          });
+          const saved = saveApiKey(apiKey);
+          console.log(
+            formatSuccessLine(
+              `Autorisation reçue : clé définie dans CHEAPLLM_API_KEY et enregistrée dans ${saved}`,
+              colorOut,
+            ),
+          );
           console.log("");
-          console.log("Pour activer l'analyse IA, définissez votre clé puis relancez :");
-          console.log("  export CHEAPLLM_API_KEY=\"votre-clé\"   (macOS/Linux)");
-          console.log("  $env:CHEAPLLM_API_KEY=\"votre-clé\"     (PowerShell)");
-          return 1;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          warn(`Autorisation impossible : ${msg}`);
+          noAi = true;
+          missingKeyReason = "Clé API absente (autorisation non terminée).";
         }
-        noAi = true;
       } else {
         missingKeyReason = "Clé API absente (variable CHEAPLLM_API_KEY non définie).";
         warn("CHEAPLLM_API_KEY non définie : l'audit sera réalisé sans analyse IA.");

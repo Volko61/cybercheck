@@ -86,7 +86,7 @@ try {
   Write-Host ""
   Write-Host "CyberCheck est installé : $Dest"
   Write-Host "Ouvrez un nouveau terminal puis lancez : cybercheck"
-  Write-Host "Définissez `$env:CHEAPLLM_API_KEY='votre-clé' pour activer l'analyse IA (sinon --no-ai)."
+  Write-Host "Au premier lancement sans clé, CyberCheck ouvre cheapllm.shop pour autoriser l'analyse IA en un clic."
   & $Dest --version
 } finally {
   Remove-Item -Recurse -Force -Path $TmpDir -ErrorAction SilentlyContinue

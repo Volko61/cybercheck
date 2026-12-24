@@ -1,7 +1,7 @@
 import type { Finding, FindingStatus, Severity } from "./types.ts";
 
 export const TOOL_NAME = "CyberCheck";
-export const TOOL_VERSION = "1.1.0";
+export const TOOL_VERSION = "1.2.0";
 
 export const SEVERITIES: Severity[] = ["critical", "high", "medium", "low", "info"];
 

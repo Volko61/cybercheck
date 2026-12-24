@@ -100,4 +100,4 @@ case ":${PATH}:" in
     ;;
 esac
 printf '\nLancez : cybercheck\n'
-printf 'Définissez CHEAPLLM_API_KEY pour activer l'\''analyse IA (sinon utilisez --no-ai).\n'
+printf 'Au premier lancement sans clé, CyberCheck ouvre cheapllm.shop pour autoriser l'\''analyse IA en un clic.\n'

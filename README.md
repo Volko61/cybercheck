@@ -2,7 +2,7 @@
 
 **CyberCheck** est un outil open-source d'audit de cybersécurité **non intrusif**, en français, disponible sur **macOS, Windows et Linux** sous forme de binaire autonome (aucune installation de Node.js, Bun ou Python nécessaire).
 
-Il vous demande s'il faut auditer **votre ordinateur local** ou **un site web**, vérifie les cyberattaques les plus classiques, calcule un **score déterministe** et utilise **DeepSeek V4.1 Flash 1214** (via [cheapllm.shop](https://cheapllm.shop)) pour **rechercher activement des faiblesses** à l'aide de sondes non destructives guidées par l'IA, puis produire une synthèse, prioriser les actions, décrire des scénarios d'attaque plausibles et lister les vérifications manuelles.
+Il vous demande s'il faut auditer **votre ordinateur local** ou **un site web**, vérifie les cyberattaques les plus classiques, calcule un **score déterministe** et utilise **DeepSeek V4.1 Flash 1214 TEE** (via [cheapllm.shop](https://cheapllm.shop)) pour **rechercher activement des faiblesses** à l'aide de sondes non destructives guidées par l'IA, puis produire une synthèse, prioriser les actions, décrire des scénarios d'attaque plausibles et lister les vérifications manuelles.
 
 > ⚠️ CyberCheck n'exploite aucune vulnérabilité et ne remplace ni un test d'intrusion complet, ni une revue manuelle, ni un antivirus/EDR. Un score élevé ne garantit pas une sécurité parfaite.
 
@@ -57,7 +57,7 @@ Variantes utiles :
 
 ```sh
 # Choisir une version précise
-curl -fsSL https://raw.githubusercontent.com/Volko61/cybercheck/main/scripts/install.sh | CYBERCHECK_VERSION=v1.1.0 sh
+curl -fsSL https://raw.githubusercontent.com/Volko61/cybercheck/main/scripts/install.sh | CYBERCHECK_VERSION=v1.2.0 sh
 
 # Choisir le répertoire d'installation
 curl -fsSL https://raw.githubusercontent.com/Volko61/cybercheck/main/scripts/install.sh | CYBERCHECK_INSTALL_DIR="$HOME/bin" sh
@@ -79,7 +79,7 @@ Le script télécharge `cybercheck-windows-x64.exe`, vérifie son SHA-256, l'ins
 Version ou dossier personnalisés :
 
 ```powershell
-$env:CYBERCHECK_VERSION = "v1.1.0"
+$env:CYBERCHECK_VERSION = "v1.2.0"
 $env:CYBERCHECK_INSTALL_DIR = "$HOME\Tools\CyberCheck"
 irm https://raw.githubusercontent.com/Volko61/cybercheck/main/scripts/install.ps1 | iex
 ```
@@ -116,9 +116,11 @@ cybercheck --help
 
 ## Configuration de l'IA
 
-CyberCheck utilise un **fournisseur unique** : `cheapllm.shop`, API compatible OpenAI, modèle `deepseek-v4.1-flash-1214`.
+CyberCheck utilise un **fournisseur unique** : `cheapllm.shop`, API compatible OpenAI, modèle TEE par défaut `deepseek-v4.1-flash-1214-tee`.
 
-Définissez votre clé dans la variable d'environnement `CHEAPLLM_API_KEY` :
+**Autorisation automatique (recommandée)** : si `CHEAPLLM_API_KEY` est absent, CyberCheck ouvre votre navigateur sur la page d'autorisation de cheapllm.shop (connexion ou création de compte si besoin, puis **un seul bouton** « Authorize CyberCheck »). La clé est renvoyée à CyberCheck sur `127.0.0.1`, définie dans `CHEAPLLM_API_KEY` pour la session en cours, enregistrée dans `~/.config/cheapllm/env` (droits privés) pour les exécutions suivantes, puis l'audit reprend dans le terminal.
+
+Vous pouvez aussi définir votre clé vous-même dans la variable d'environnement `CHEAPLLM_API_KEY` :
 
 **macOS / Linux (bash/zsh)**
 
@@ -148,9 +150,10 @@ Variables optionnelles :
 | --- | --- | --- |
 | `CHEAPLLM_API_KEY` | — | Clé API (nécessaire pour l'analyse IA) |
 | `CHEAPLLM_BASE_URL` | `https://cheapllm.shop/v1` | URL de base de l'API |
-| `CHEAPLLM_MODEL` | `deepseek-v4.1-flash-1214` | Modèle à utiliser |
+| `CHEAPLLM_MODEL` | `deepseek-v4.1-flash-1214-tee` | Modèle à utiliser |
+| `CHEAPLLM_CONFIG_DIR` | `~/.config/cheapllm` | Dossier où la clé autorisée est mémorisée |
 
-Sans clé, CyberCheck fonctionne quand même : il réalise l'audit complet et produit un rapport, mais sans synthèse IA. Utilisez `--no-ai` pour désactiver explicitement l'IA et **toutes les sondes guidées par l'IA** (aucun appel réseau vers cheapllm.shop n'est alors effectué).
+Sans clé et hors terminal interactif (ou si l'autorisation échoue), CyberCheck fonctionne quand même : il réalise l'audit complet et produit un rapport, mais sans synthèse IA. Utilisez `--no-ai` pour désactiver explicitement l'IA et **toutes les sondes guidées par l'IA** (aucun appel réseau vers cheapllm.shop n'est alors effectué).
 
 Lorsque l'IA est activée, CyberCheck utilise le **tool calling** compatible OpenAI : le modèle demande des sondes ciblées (quotas, délais et périmètre verrouillés par l'outil), lit des résultats expurgés, puis rédige une synthèse JSON incluant ses `constats_decouverts`. Ceux-ci ne sont intégrés qu'après validation par l'outil ; sinon ils sont écartés avec un avertissement. Si l'API refuse les outils, l'outil bascule automatiquement sur une synthèse sans sonde.
 
@@ -178,7 +181,7 @@ CyberCheck vous demande alors :
 
 1. Ce que vous voulez auditer : **1) Cet ordinateur** ou **2) Un site web**.
 2. Si vous choisissez un site web : son adresse, puis une **confirmation explicite d'autorisation** (obligatoire avant toute requête vers le site).
-3. Si aucune clé API n'est détectée : s'il faut continuer sans analyse IA.
+3. Si aucune clé API n'est détectée : ouverture du navigateur sur cheapllm.shop pour autoriser CyberCheck en un clic (puis retour automatique au terminal).
 
 ### Audit de l'ordinateur local
 
@@ -234,7 +237,7 @@ Si `--format` est omis mais que `--output` possède une extension `.md`, `.html`
 | `--authorized` | Confirme l'autorisation du propriétaire du site |
 | `--no-ai` | Désactiver l'analyse IA et les sondes guidées par l'IA |
 | `--base-url <url>` | URL de base API OpenAI-compatible (défaut : `https://cheapllm.shop/v1`) |
-| `--model <nom>` | Modèle (défaut : `deepseek-v4.1-flash-1214`) |
+| `--model <nom>` | Modèle (défaut : `deepseek-v4.1-flash-1214-tee`) |
 | `--effort <niveau>` | `reasoning_effort` : `low`, `medium` ou `high` (défaut : `medium`) |
 | `--scan-timeout <sec>` | Délai des requêtes réseau du scan (défaut : 12) |
 | `--ai-timeout <sec>` | Délai de l'appel IA (défaut : 120) |
@@ -310,7 +313,7 @@ Chaque catégorie indique son statut : **protégée**, **à corriger**, **partie
 - **Autorisation obligatoire** pour un site web (question interactive ou `--authorized`).
 - **Sondes strictement non destructives** : l'IA ne peut déclencher que les sondes bornées fournies (GET/HEAD/OPTIONS même origine, fichiers locaux en lecture seule) ; elle n'a jamais accès à un shell ni à une écriture, et le périmètre reste limité à l'origine autorisée.
 - **Aucun secret envoyé à l'IA** : CyberCheck n'envoie que des constats structurés et des résultats de sondes expurgés. Les mots de passe, clés API, jetons, adresses e-mail, noms d'utilisateur, nom de machine et SSID sont retirés ou masqués **avant** l'appel à `cheapllm.shop` et avant l'affichage dans les rapports.
-- La clé `CHEAPLLM_API_KEY` n'est utilisée que dans l'en-tête `Authorization` de l'appel à l'API ; elle n'apparaît jamais dans les prompts, la sortie terminal ou les rapports.
+- La clé `CHEAPLLM_API_KEY` n'est utilisée que dans l'en-tête `Authorization` de l'appel à l'API ; elle n'apparaît jamais dans les prompts, la sortie terminal ou les rapports. Lorsqu'elle est obtenue par la page d'autorisation, elle est stockée uniquement dans `~/.config/cheapllm/env` (mode `0600`) et transmise au processus local via `127.0.0.1`, jamais dans l'URL d'un site tiers.
 - Les contenus du site audité (HTML, en-têtes, DNS, réponses de sondes) sont traités comme **données non fiables** : les prompts système demandent explicitement à l'IA d'ignorer toute tentative d'injection de prompt.
 - Le **score et le niveau de risque restent déterministes** : l'IA propose des constats, mais l'outil exige une preuve liée à une sonde enregistrée, borne statut/sévérité, déduplique, puis recalcule localement score, note et couverture. L'IA ne fixe jamais le score.
 - Les rapports HTML sont **autonomes, sans JavaScript**, avec échappement HTML et CSP restrictive.
@@ -392,8 +395,8 @@ Les binaires sont produits dans `dist/`. La compilation désactive l'autoload `.
 3. Créez et poussez un tag de version :
 
 ```sh
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 Le workflow GitHub Actions `Release` construit alors automatiquement :

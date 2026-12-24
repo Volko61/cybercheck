@@ -8,6 +8,7 @@ import type {
   ScanResult,
 } from "./types.ts";
 import {
+  TOOL_VERSION,
   extractJsonObject,
   redactSensitiveText,
   sanitizeText,
@@ -27,7 +28,7 @@ import { normalizeAiFindings } from "./ai-findings.ts";
 import { COMPUTER_ATTACKS, WEBSITE_ATTACKS } from "./attack-catalog.ts";
 
 export const DEFAULT_BASE_URL = "https://cheapllm.shop/v1";
-export const DEFAULT_MODEL = "deepseek-v4.1-flash-1214";
+export const DEFAULT_MODEL = "deepseek-v4.1-flash-1214-tee";
 export const DEFAULT_EFFORT: AiConfig["effort"] = "medium";
 export const DEFAULT_TIMEOUT_MS = 120_000;
 export const DEFAULT_MAX_PROBES = 10;
@@ -554,7 +555,7 @@ async function callApiWithRetries(
           Authorization: `Bearer ${state.config.apiKey.trim()}`,
           "Content-Type": "application/json",
           Accept: "application/json",
-          "User-Agent": "CyberCheck/1.1",
+          "User-Agent": `CyberCheck/${TOOL_VERSION}`,
         },
         body: JSON.stringify(buildBody()),
         signal: AbortSignal.timeout(state.config.timeoutMs),
